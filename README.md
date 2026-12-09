@@ -1,314 +1,276 @@
-# 🚀 pydahua – Python Library for Dahua Biometric & Access Control Devices
+PyDahua Biometric — Cloud Fleet Manager & Python SDK
 
-[![Python Version](https://img.shields.io/badge/python-3.10+-blue)](https://www.python.org/)
-[![License](https://img.shields.io/badge/license-LGPL--3.0-green)](https://www.gnu.org/licenses/lgpl-3.0.html)
-![PyPI Downloads](https://img.shields.io/pypi/dm/pydahua)
-![GitHub stars](https://img.shields.io/github/stars/KSreethul/pydahua)
+PyDahua Biometric is an enterprise-ready, multi-device biometric attendance synchronization engine, fleet management Admin UI, and Python CGI SDK for Dahua Access Control & Time Attendance terminals.
 
-Stop struggling with Dahua HTTP APIs and messy responses.
+Originally built as a Python wrapper for Dahua HTTP CGI APIs, it now ships with a complete FastAPI + MSSQL Cloud Server and a zero-build Admin & Operations Console capable of concurrently managing dozens of biometric devices across Linux and Windows Cloud VMs.
 
-**pydahua** is a clean, production-ready Python library that helps you interact with Dahua biometric and access control devices effortlessly.
+Key Features
 
-✔ No manual API construction
-✔ Clean Python methods
-✔ Structured responses (no raw parsing headaches)
-✔ Built for real-world systems
+1. Live Fleet Dashboard & Telemetry
 
-Perfect for **HRMS, attendance systems, access control, and automation tools**.
+Real-Time Heartbeat Monitoring: Concurrent background health checks (30s configurable interval) track device online/offline status, round-trip CGI latency (ms), and last seen timestamps.
 
----
+Clock Drift Detection & One-Click Sync: Automatically calculates time drift between biometric hardware and the server clock, flagging drifted terminals with instant single or bulk clock synchronization.
 
-## ⚡ Quick Start (2 Minutes)
+Last Punch Sync Tracking: View exact timestamps and record counts of the latest attendance log pull per terminal, plus manual Ping and Sync Now triggers.
 
-```python
-from pydahua import DahuaAPI
+2. Complete Hardware Operations UI
 
-dahua = DahuaAPI(
-    ip="http://192.168.1.100",
+Perform every supported Dahua terminal operation directly from the browser without touching CGI URLs:
+
+Device Onboarding & Auto-Discovery: Test connection and automatically fetch Serial Number, Device Type, and Hardware Version before saving.
+
+Biometric / Card Enrollment: Enroll employees (Card No, User ID, Name, PIN) onto a single device or broadcast across multiple branch devices simultaneously.
+
+Terminal Users & Access Cards: Inspect, add, or delete local terminal operator accounts and enrolled access cards.
+
+Remote Configuration Editor: Read and update General, Basic, Record, and Language device configurations.
+
+Hardware Buffer Inspector & Power Controls: Query raw attendance logs directly from device memory and execute protected remote Reboot or Shutdown commands.
+
+3. Enterprise MSSQL Persistence & Deduplication
+
+SQL Server Native (mssql+pyodbc): Built on SQLAlchemy 2.0 with Microsoft ODBC Driver 18 for SQL Server (includes automatic SQLite fallback for quick local testing).
+
+Zero-Duplicate Incremental Sync: Uses high-water mark cursors with a 5-minute safety overlap window and database-level unique composite indexes (device_id, card_no, punch_time, attendance_state) so overlapping pulls or manual re-syncs never create duplicate attendance records.
+
+Encrypted Device Credentials: Terminal Digest Auth passwords are encrypted at rest using Fernet symmetric encryption.
+
+Role-Based Access Control (RBAC) & Audit Trail: JWT-secured Admin UI (superadmin, operator, viewer) logging all manual operations and sync errors.
+
+4. Cross-Platform Cloud VM Ready
+
+Identical Runtime on Linux & Windows: Powered by an in-process APScheduler + bounded ThreadPoolExecutor (30 concurrent workers) + per-device thread locks—no Redis or Celery required.
+
+Hybrid Pull + Webhook Push: Supports standard outbound HTTP Digest CGI polling (via VPN/LAN/Static IP) as well as an inbound /api/webhooks/dahua-push receiver for remote devices behind 4G/CGNAT routers.
+
+System Architecture
+
++-----------------------------------------------------------------------+
+|                     Admin Panel & Operations SPA                      |
+|   Fleet Dashboard | Hardware Ops | MSSQL Logs | Multi-Enroll | Audit  |
++-----------------------------------+-----------------------------------+
+                                    | REST API (JWT Auth)
++-----------------------------------v-----------------------------------+
+|                        FastAPI Backend Server                         |
+|  +-----------------------------+   +-------------------------------+  |
+|  |   APScheduler + ThreadPool  |   |   REST Routers & Push Hook    |  |
+|  | - 30s Heartbeat & Drift     |   | - /api/devices & /operations  |  |
+|  | - Incremental Punch Sync    |   | - /api/punches (CSV Export)   |  |
+|  +--------------+--------------+   +---------------+---------------+  |
+|                 | Per-Device Thread Lock & Session |                  |
+|  +--------------v----------------------------------v---------------+  |
+|  |        DahuaAdapter + pydahua SDK (HTTP Digest Pooling)         |  |
+|  +--------------+----------------------------------+---------------+  |
++-----------------|----------------------------------|------------------+
+                  | CGI over HTTP/HTTPS              | SQLAlchemy 2.0 (pyodbc)
+     +------------v------------+        +------------v------------+
+     |  Dahua Biometric Fleet  |        |  Microsoft SQL Server   |
+     | (Device 1 ... Device N) |        | (Punches, Fleet, Audit) |
+     +-------------------------+        +-------------------------+
+
+
+Repository Structure
+
+pydahua-biometric/
+├── pydahua/                         # Core Python SDK for Dahua HTTP CGI APIs
+├── server/
+│   ├── main.py                      # FastAPI entry point, lifespan scheduler & UI mount
+│   ├── config.py                    # Environment settings (MSSQL, JWT, Fernet, intervals)
+│   ├── db.py                        # SQLAlchemy 2.0 Engine (MSSQL pyodbc / SQLite fallback)
+│   ├── models.py                    # ORM models (Devices, Punches, Employees, Users, Audit)
+│   ├── schemas.py                   # Pydantic v2 request/response schemas
+│   ├── security.py                  # Bcrypt hashing, JWT tokens & Fernet credential encryption
+│   ├── sdk/
+│   │   └── dahua_adapter.py         # Session-pooled, timeout-safe wrapper around pydahua
+│   ├── services/
+│   │   ├── device_manager.py        # Per-device locks & cached HTTP Digest sessions
+│   │   └── workers.py               # Concurrent heartbeat & incremental punch sync workers
+│   ├── routers/
+│   │   ├── auth.py                  # Login, current user & Admin RBAC management
+│   │   ├── devices.py               # Fleet CRUD, dashboard stats, manual ping & sync
+│   │   ├── operations.py            # Direct hardware proxy endpoints (config, time, users, reboot)
+│   │   └── punches.py               # Paginated attendance search, CSV export & webhook push
+│   └── static/
+│       ├── index.html               # Zero-build Admin Panel & Operations UI
+│       └── app.js                   # Frontend state, API client & live dashboard polling
+├── sql/
+│   └── mssql_schema.sql             # Production T-SQL schema & deduplicating indexes
+├── deploy/
+│   ├── linux/                       # Ubuntu/Debian systemd service & ODBC 18 installer
+│   └── windows/                     # Windows Server PowerShell + NSSM service installer
+├── Dockerfile                       # Production Linux container with msodbcsql18
+├── docker-compose.yml               # App + SQL Server 2022 stack
+├── requirements-server.txt          # Server & MSSQL Python dependencies
+└── .env.example                     # Configuration template
+
+
+Quick Start
+
+1. Clone & Install Dependencies
+
+git clone https://github.com/jubinpatel/pydahua-biometric.git
+cd pydahua-biometric
+
+python -m venv .venv
+# Linux / macOS:
+source .venv/bin/activate
+# Windows PowerShell:
+# .\.venv\Scripts\Activate.ps1
+
+pip install -r requirements-server.txt
+
+
+2. Configure Environment (.env)
+
+Copy .env.example to .env and set your database and security keys:
+
+cp .env.example .env
+
+
+Key settings in .env:
+
+# Set to "mssql" for production SQL Server, or "sqlite" for instant local testing
+DB_ENGINE=mssql
+
+# Microsoft SQL Server Connection
+DB_HOST=127.0.0.1
+DB_PORT=1433
+DB_NAME=PyDahuaBiometric
+DB_USER=sa
+DB_PASSWORD=YourStrong!Password123
+DB_ODBC_DRIVER=ODBC Driver 18 for SQL Server
+
+# Security (Generate fresh keys in production!)
+JWT_SECRET_KEY=change-this-to-a-long-random-secret
+FERNET_KEY=generate-with-cryptography-fernet-generate-key
+
+# Default Bootstrap Superadmin
+DEFAULT_ADMIN_USER=admin
+DEFAULT_ADMIN_PASS=Admin@12345
+
+# Background Worker Concurrency & Polling Intervals
+WORKER_THREADS=30
+HEARTBEAT_INTERVAL_SEC=30
+PUNCH_SYNC_INTERVAL_SEC=120
+
+
+Tip: Generate a valid FERNET_KEY with:
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+
+3. Initialize MSSQL Schema & Run
+
+Tables are auto-created on startup, or you can run sql/mssql_schema.sql directly in SSMS / sqlcmd to apply MSSQL-specific IGNORE_DUP_KEY optimizations.
+
+uvicorn server.main:app --host 0.0.0.0 --port 8000 --workers 1
+
+
+Important: Keep --workers 1 when running the background scheduler inside the web process so multiple Uvicorn workers do not duplicate device polling loops.
+
+Open http://localhost:8000 in your browser and sign in with admin / Admin@12345.
+
+Cloud VM Deployment
+
+Option A: Docker Compose (Linux Cloud VM + SQL Server 2022)
+
+docker compose up -d --build
+
+
+Spins up both the PyDahua Cloud Server (preloaded with Microsoft msodbcsql18) on port 8000 and a persistent SQL Server 2022 container on port 1433.
+
+Option B: Native Linux VM (systemd)
+
+Installs msodbcsql18, creates a Python virtual environment under /opt/pydahua-biometric, and registers an auto-restarting systemd service:
+
+sudo bash deploy/linux/install_linux_vm.sh
+sudo systemctl status pydahua-biometric
+
+
+Option C: Windows Cloud VM (Windows Service via NSSM)
+
+Prerequisite: Install Python 3.12 (x64) and Microsoft ODBC Driver 18 for SQL Server (msodbcsql.msi), then run in an Administrator PowerShell:
+
+Set-ExecutionPolicy Bypass -Scope Process -Force
+.\deploy\windows\install_windows_vm.ps1
+
+
+Cloud Networking Note for Remote Biometric Devices
+
+Because Dahua CGI polling initiates HTTP connections from the Cloud VM to each biometric terminal:
+
+Recommended: Connect branch networks to your Cloud VM using WireGuard, Tailscale Subnet Routers, or Site-to-Site IPSec VPN so terminals remain on private LAN IPs (192.168.x.x / 10.x.x.x).
+
+Public Static IP / Port Forwarding: Restrict inbound access on your branch firewall strictly to your Cloud VM's static public IP.
+
+4G / CGNAT Sites: Point the terminal's HTTP Event Push / Auto-Register webhook to POST https://<your-cloud-vm>/api/webhooks/dahua-push.
+
+REST API Overview
+
+Interactive Swagger / OpenAPI documentation is available at http://localhost:8000/docs.
+
+Endpoint Group
+
+Base Path
+
+Description
+
+Authentication & RBAC
+
+/api/auth/*
+
+JWT login, current profile, create/manage admin & operator accounts
+
+Fleet & Dashboard
+
+/api/devices/*
+
+Fleet KPI summary, device CRUD, connection test, instant ping & sync
+
+Hardware Operations
+
+/api/operations/{device_id}/*
+
+System info, clock sync, config get/set, terminal users, card enrollment, raw logs, reboot/shutdown
+
+Attendance Punches
+
+/api/punches/*
+
+Paginated MSSQL attendance search, CSV export, multi-device employee enrollment & push webhook
+
+Using the Standalone Python SDK (pydahua)
+
+You can still use the core Python package directly in custom scripts without running the web platform:
+
+from server.sdk.dahua_adapter import DahuaClient
+
+client = DahuaClient(
+    host="192.168.1.108",
+    port=80,
     username="admin",
-    password="password"
+    password="your_device_password",
+    protocol="http",
 )
 
-# Fetch system info
-print(dahua.get_system_info())
+# Fetch hardware metadata & clock
+print(client.get_device_overview())
 
-# Fetch attendance logs
-print(dahua.fetch_attendance_logs())
-```
+# Pull incremental attendance punches
+punches = client.fetch_punches(start_time="2026-01-01 00:00:00")
+for p in punches:
+    print(p["punch_time"], p["card_no"], p["card_name"], p["attendance_state"])
 
-That’s it. You're connected.
 
----
+Security Checklist for Production
 
-## 📦 Installation
+[ ] Change DEFAULT_ADMIN_PASS immediately after first login.
 
-Install from PyPI:
+[ ] Set unique, high-entropy JWT_SECRET_KEY and FERNET_KEY values in .env (back up FERNET_KEY safely—it decrypts stored device passwords).
 
-```bash
-pip install pydahua
-```
+[ ] Terminate HTTPS in front of port 8000 using Nginx, Caddy, or IIS Reverse Proxy.
 
----
+[ ] Never expose biometric device HTTP ports (80/443/37777) openly to 0.0.0.0/0 without a VPN or Cloud VM IP allowlist.
 
-## ❓ Why pydahua?
+License
 
-Working directly with Dahua APIs is frustrating:
-
-* Responses come in raw key-value format
-* Authentication requires HTTP Digest handling
-* Logs are hard to structure
-* API endpoints are not intuitive
-
-**pydahua solves this by:**
-
-* 🔐 Handling HTTP Digest authentication internally
-* 🔄 Converting raw responses into structured dictionaries
-* 📊 Converting logs into clean Python lists
-* ⚙️ Providing simple, readable methods
-* ✅ Validating inputs before sending requests
-
-So you can focus on your application—not reverse-engineering APIs.
-
----
-
-## ✨ Features
-
-* 📊 Attendance Logs (fetch + structured parsing)
-* 👤 User Management (add / delete / fetch users)
-* 🪪 Access Card Enrollment & tracking
-* ⚙️ Device Configuration (network, system, language)
-* 🕒 Time & Localization control
-* 🔁 Device Operations (reboot, shutdown)
-* 📄 Structured API responses (no raw parsing)
-* 🔐 HTTP Digest authentication support
-
----
-
-## 🛠 Real-World Usage
-
-This library is used in real systems to:
-
-* Sync biometric attendance with backend systems
-* Manage access control users and cards
-* Process large volumes of attendance logs
-* Automate device configuration
-
-Tested with real Dahua biometric devices.
-
----
-
-## 🔌 Common Use Cases
-
-* HRMS / Employee Management Systems
-* Attendance Tracking Systems
-* Access Control Systems
-* Security & Surveillance Integrations
-
----
-
-## 📄 Example Usage
-
-### Get system information
-
-```python
-system_info = dahua.get_system_info()
-print(system_info)
-```
-
----
-
-### Add a new user
-
-```python
-dahua.add_user(
-    username="john",
-    password="1234",
-    group="admin",
-    sharable=True,
-    reserved=False
-)
-```
-
----
-
-### Enroll access card
-
-```python
-dahua.enroll_new_user(
-    card_name="John Doe",
-    card_no="123456",
-    user_id="JD1001",
-    password="Pass@123"
-)
-```
-
----
-
-### Fetch attendance logs
-
-```python
-from datetime import datetime
-
-logs = dahua.get_control_card_rec(
-    card_no="123456",
-    start_time=datetime(2025, 1, 1, 0, 0, 0),
-    end_time=datetime(2025, 1, 18, 23, 59, 59)
-)
-
-print(logs)
-```
-
----
-
-### Set system time
-
-```python
-dahua.set_system_time(
-    date="2025-10-18",
-    time="23:00:00"
-)
-```
-
----
-
-## 📄 Example Log Output
-
-```json
-{
-  "records": [
-    {
-      "card_no": "123456",
-      "card_name": "John Doe",
-      "attendance_state": "CheckIn",
-      "door": "1",
-      "create_time": "2025-01-18T09:12:33"
-    }
-  ],
-  "found": 1,
-  "status_code": 200
-}
-```
-
----
-
-## 🔌 Supported Devices
-
-Works with Dahua devices that support:
-
-* `magicBox.cgi`
-* `configManager.cgi`
-* `userManager.cgi`
-* `recordFinder.cgi`
-
-👉 Check your device API documentation to confirm compatibility.
-
----
-
-## 📚 API Coverage
-
-### System Info
-
-* `get_system_info()`
-* `get_serial_number()`
-* `get_hardware_version()`
-* `get_device_type()`
-
-### User Management
-
-* `add_user()`
-* `delete_user()`
-* `get_user_info()`
-* `get_user_info_all()`
-
-### Access Control
-
-* `enroll_new_user()`
-* `get_control_card_rec()`
-
-### Logs
-
-* `fetch_attendance_logs()`
-* `get_logs()`
-
-### Configuration
-
-* `get_general_config()`
-* `set_general_config()`
-* `get_basic_config()`
-* `set_basic_config()`
-* `get_record_config()`
-* `set_record_config()`
-
-### Time & Language
-
-* `get_system_time()`
-* `set_system_time()`
-* `get_language_config()`
-* `set_language_config()`
-
-### Device Operations
-
-* `reboot_device()`
-* `shutdown_device()`
-
----
-
-## 🚧 Roadmap
-
-* [ ] Async support
-* [ ] More endpoint wrappers
-* [ ] Better error handling
-* [ ] Webhook/event-based integrations
-
----
-
-## 🤝 Contributing
-
-Contributions are welcome!
-
-You can help with:
-
-* Adding new API endpoints
-* Improving documentation
-* Writing usage examples
-
-### Steps:
-
-1. Fork the repo
-2. Create a branch: `git checkout -b feature-name`
-3. Commit: `git commit -m "Add feature"`
-4. Push: `git push origin feature-name`
-5. Open a Pull Request
-
----
-
-## 📄 License
-
-This project is licensed under the **LGPL-3.0 License**
-👉 [https://www.gnu.org/licenses/lgpl-3.0.html](https://www.gnu.org/licenses/lgpl-3.0.html)
-
----
-
-## 🔗 Links
-
-* GitHub: [https://github.com/KSreethul/pydahua](https://github.com/KSreethul/pydahua)
-* Issues: [https://github.com/KSreethul/pydahua/issues](https://github.com/KSreethul/pydahua/issues)
-
----
-
-## ⭐ Support
-
-If this project helped you:
-
-* ⭐ Star the repo
-* 🐛 Report issues
-* 🔁 Share with others
-
----
-
-## 🎯 Final Note
-
-This library was built to simplify real-world Dahua device integrations.
-
-If you're working with biometric or access control systems,
-**pydahua will save you hours of effort.**
+Released under the MIT License. Contributions, issues, and feature requests are welcome!
