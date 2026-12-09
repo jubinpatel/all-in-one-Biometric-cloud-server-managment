@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PyDahua Biometric Cloud Admin & Operations Console</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            slate950: '#0b1120'
+          }
+        }
+      }
+    };
+  </script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans antialiased">
+
+  <!-- Toast Banner -->
+  <div id="toast" class="fixed top-4 right-4 z-50 hidden max-w-md rounded-lg border px-4 py-3 shadow-xl text-sm font-medium"></div>
+
+  <!-- LOGIN VIEW -->
+  <div id="login-view" class="min-h-screen flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-8 shadow-2xl">
+      <div class="flex items-center gap-3 mb-6">
+        <div class="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center font-bold text-lg">DH</div>
+        <div>
+          <h1 class="text-xl font-bold text-white">PyDahua Cloud Console</h1>
+          <p class="text-xs text-slate-400">Multi-Device Biometric Fleet & MSSQL Sync</p>
+        </div>
+      </div>
+      <form id="login-form" class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Admin Username</label>
+          <input id="login-user" type="text" required value="admin"
+            class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Password</label>
+          <input id="login-pass" type="password" required placeholder="Admin@12345"
+            class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none" />
+        </div>
+        <button type="submit"
+          class="w-full rounded-lg bg-indigo-600 hover:bg-indigo-500 transition py-2.5 text-sm font-semibold text-white shadow">
+          Sign In to Admin Panel
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MAIN ADMIN APPLICATION -->
+  <div id="app-view" class="hidden min-h-screen flex flex-col">
+    <!-- Top Header -->
+    <header class="bg-slate-900/90 backdrop-blur border-b border-slate-800 sticky top-0 z-30">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center font-bold text-sm">DH</div>
+          <div>
+            <div class="font-bold text-sm sm:text-base text-white">PyDahua Biometric Fleet Manager</div>
+            <div class="text-xs text-slate-400">MSSQL Persistence · Concurrent CGI Polling</div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <label class="flex items-center gap-2 text-xs text-slate-300 bg-slate-800/80 px-3 py-1.5 rounded-lg border border-slate-700 cursor-pointer">
+            <input id="auto-refresh-toggle" type="checkbox" checked class="accent-indigo-500" />
+            Live Auto-Refresh (15s)
+          </label>
+          <span id="current-admin-badge" class="text-xs bg-indigo-950 text-indigo-300 border border-indigo-800 px-3 py-1.5 rounded-lg font-medium"></span>
+          <button onclick="logout()" class="text-xs text-slate-400 hover:text-rose-400 px-2 py-1">Logout</button>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 flex gap-1 overflow-x-auto border-t border-slate-800/70">
+        <button onclick="switchTab('dashboard')" data-tab="dashboard" class="nav-tab px-4 py-3 text-xs sm:text-sm font-medium border-b-2 border-indigo-500 text-indigo-400">
+          1. Fleet Dashboard & Heartbeats
+        </button>
+        <button onclick="switchTab('operations')" data-tab="operations" class="nav-tab px-4 py-3 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200">
+          2. All Device Operations UI
+        </button>
+        <button onclick="switchTab('punches')" data-tab="punches" class="nav-tab px-4 py-3 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200">
+          3. MSSQL Attendance Punches
+        </button>
+        <button onclick="switchTab('employees')" data-tab="employees" class="nav-tab px-4 py-3 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200">
+          4. Multi-Device Enrollment
+        </button>
+        <button onclick="switchTab('audit')" data-tab="audit" class="nav-tab px-4 py-3 text-xs sm:text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200">
+          5. Audit Logs & Admins
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 space-y-6">
+
+      <!-- TAB 1: FLEET DASHBOARD -->
+      <section id="tab-dashboard" class="tab-panel space-y-6">
+        <!-- KPI Cards -->
+        <div class="grid grid-cols-2 md:grid-cols-6 gap-4">
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+            <div class="text-xs text-slate-400">Registered Devices</div>
+            <div id="kpi-total" class="text-2xl font-bold mt-1 text-white">0</div>
+          </div>
+          <div class="bg-slate-900 border border-emerald-900/60 rounded-xl p-4">
+            <div class="text-xs text-emerald-400">Online (Heartbeat OK)</div>
+            <div id="kpi-online" class="text-2xl font-bold mt-1 text-emerald-400">0</div>
+          </div>
+          <div class="bg-slate-900 border border-rose-900/60 rounded-xl p-4">
+            <div class="text-xs text-rose-400">Offline / Unreachable</div>
+            <div id="kpi-offline" class="text-2xl font-bold mt-1 text-rose-400">0</div>
+          </div>
+          <div class="bg-slate-900 border border-indigo-900/60 rounded-xl p-4">
+            <div class="text-xs text-indigo-300">Punches Today</div>
+            <div id="kpi-today" class="text-2xl font-bold mt-1 text-indigo-300">0</div>
+          </div>
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+            <div class="text-xs text-slate-400">Total MSSQL Punches</div>
+            <div id="kpi-all-punches" class="text-2xl font-bold mt-1 text-white">0</div>
+          </div>
+          <div class="bg-slate-900 border border-amber-900/60 rounded-xl p-4">
+            <div class="text-xs text-amber-400">24h Sync Errors</div>
+            <div id="kpi-errors" class="text-2xl font-bold mt-1 text-amber-400">0</div>
+          </div>
+        </div>
+
+        <!-- Action Toolbar -->
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-900 border border-slate-800 rounded-xl p-4">
+          <div>
+            <h2 class="text-base font-bold text-white">Connected Biometric Terminals</h2>
+            <p class="text-xs text-slate-400">Real-time heartbeat status, clock drift telemetry, and incremental MSSQL punch sync timestamps</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="loadDashboard()" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium">
+              Refresh Status
+            </button>
+            <button onclick="syncAllDevices()" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white">
+              Sync All Devices Now
+            </button>
+            <button onclick="openDeviceModal()" class="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white">
+              + Add Biometric Device
+            </button>
+          </div>
+        </div>
+
+        <!-- Devices Table -->
+        <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-slate-950/70 text-xs uppercase text-slate-400 border-b border-slate-800">
+              <tr>
+                <th class="px-4 py-3">Status</th>
+                <th class="px-4 py-3">Device / Branch</th>
+                <th class="px-4 py-3">Endpoint & Serial</th>
+                <th class="px-4 py-3">Last Heartbeat</th>
+                <th class="px-4 py-3">Clock Drift</th>
+                <th class="px-4 py-3">Last Punch Sync</th>
+                <th class="px-4 py-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="devices-tbody" class="divide-y divide-slate-800/80"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB 2: ALL DEVICE OPERATIONS CONSOLE -->
+      <section id="tab-operations" class="tab-panel hidden space-y-6">
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
+          <div class="flex items-center gap-3">
+            <label class="text-xs font-semibold uppercase text-slate-400">Target Terminal:</label>
+            <select id="ops-device-select" onchange="loadSelectedDeviceOps()"
+              class="rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm min-w-[260px]"></select>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="showOpSubtab('sysinfo')" class="op-subbtn px-3 py-1.5 rounded-lg bg-indigo-600 text-xs font-semibold">System Info</button>
+            <button onclick="showOpSubtab('timecfg')" class="op-subbtn px-3 py-1.5 rounded-lg bg-slate-800 text-xs font-medium">Time & Configs</button>
+            <button onclick="showOpSubtab('termusers')" class="op-subbtn px-3 py-1.5 rounded-lg bg-slate-800 text-xs font-medium">Terminal Users</button>
+            <button onclick="showOpSubtab('cards')" class="op-subbtn px-3 py-1.5 rounded-lg bg-slate-800 text-xs font-medium">Enrolled Cards</button>
+            <button onclick="showOpSubtab('livelogs')" class="op-subbtn px-3 py-1.5 rounded-lg bg-slate-800 text-xs font-medium">Live Hardware Logs</button>
+            <button onclick="showOpSubtab('power')" class="op-subbtn px-3 py-1.5 rounded-lg bg-rose-950 text-rose-300 border border-rose-800 text-xs font-medium">Reboot / Shutdown</button>
+          </div>
+        </div>
+
+        <!-- Subtab: System Info -->
+        <div id="op-sysinfo" class="op-panel bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="font-bold text-white">Hardware & Firmware Information (magicBox.cgi)</h3>
+            <button onclick="fetchOpSystemInfo()" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-xs font-semibold">Query Hardware</button>
+          </div>
+          <pre id="op-sysinfo-output" class="bg-slate-950 border border-slate-800 rounded-lg p-4 text-xs text-emerald-300 overflow-x-auto">Select a device and click "Query Hardware".</pre>
+        </div>
+
+        <!-- Subtab: Time & Config -->
+        <div id="op-timecfg" class="op-panel hidden grid md:grid-cols-2 gap-6">
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+            <h3 class="font-bold text-white">Device Clock & Synchronization</h3>
+            <div id="op-time-display" class="text-sm text-slate-300 bg-slate-950 p-3 rounded-lg border border-slate-800">Click "Read Clock" to inspect terminal time.</div>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="readDeviceTime()" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium">Read Clock</button>
+              <button onclick="syncDeviceClockToServer()" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold">Sync Clock to Cloud Server Now</button>
+            </div>
+            <div class="pt-3 border-t border-slate-800 space-y-2">
+              <label class="block text-xs text-slate-400">Set Custom Time (YYYY-MM-DD HH:MM:SS)</label>
+              <div class="flex gap-2">
+                <input id="custom-time-input" type="text" placeholder="2026-12-09 17:00:00" class="flex-1 rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs" />
+                <button onclick="setCustomDeviceTime()" class="px-3 py-2 rounded-lg bg-indigo-600 text-xs font-semibold">Apply</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="font-bold text-white">Device Config Manager</h3>
+              <div class="flex gap-2">
+                <select id="cfg-section-select" class="rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-xs">
+                  <option value="general">General Config</option>
+                  <option value="basic">Basic / Locales Config</option>
+                  <option value="record">Record Config</option>
+                  <option value="language">Language Config</option>
+                  <option value="network">Network Config</option>
+                </select>
+                <button onclick="loadDeviceConfig()" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-xs font-semibold">Load</button>
+              </div>
+            </div>
+            <textarea id="cfg-json-editor" rows="8" class="w-full font-mono text-xs bg-slate-950 border border-slate-800 rounded-lg p-3 text-amber-200" placeholder='{"General.MachineName": "MainGate"}'></textarea>
+            <button onclick="saveDeviceConfig()" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold">Update Config on Device</button>
+          </div>
+        </div>
+
+        <!-- Subtab: Terminal System Users -->
+        <div id="op-termusers" class="op-panel hidden grid md:grid-cols-3 gap-6">
+          <div class="md:col-span-2 bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="font-bold text-white">Local Terminal Accounts (userManager.cgi)</h3>
+              <button onclick="loadTerminalUsers()" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-xs font-semibold">Reload Users</button>
+            </div>
+            <div id="term-users-list" class="text-xs space-y-2"></div>
+          </div>
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-3">
+            <h3 class="font-bold text-white">Add Terminal Account</h3>
+            <input id="tu-username" placeholder="Username" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs" />
+            <input id="tu-password" type="password" placeholder="Password" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs" />
+            <select id="tu-group" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs">
+              <option value="user">user</option>
+              <option value="admin">admin</option>
+            </select>
+            <input id="tu-memo" placeholder="Memo / Note" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs" />
+            <button onclick="createTerminalUser()" class="w-full py-2 rounded-lg bg-emerald-600 text-xs font-semibold">Create on Device</button>
+          </div>
+        </div>
+
+        <!-- Subtab: Enrolled Cards on Device -->
+        <div id="op-cards" class="op-panel hidden bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="font-bold text-white">Enrolled Access Control Cards on Terminal</h3>
+            <button onclick="loadEnrolledCards()" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-xs font-semibold">Fetch Enrolled Cards</button>
+          </div>
+          <div id="op-cards-list" class="overflow-x-auto text-xs"></div>
+        </div>
+
+        <!-- Subtab: Live Hardware Logs -->
+        <div id="op-livelogs" class="op-panel hidden bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h3 class="font-bold text-white">Direct Hardware Record Finder (Bypass MSSQL)</h3>
+            <div class="flex flex-wrap gap-2">
+              <input id="live-card-filter" placeholder="Optional CardNo" class="rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5 text-xs" />
+              <button onclick="fetchLiveHardwareLogs()" class="px-3.5 py-1.5 rounded-lg bg-indigo-600 text-xs font-semibold">Pull Live Buffer</button>
+            </div>
+          </div>
+          <div id="live-logs-container" class="overflow-x-auto text-xs"></div>
+        </div>
+
+        <!-- Subtab: Power & Maintenance -->
+        <div id="op-power" class="op-panel hidden bg-slate-900 border border-rose-900/60 rounded-xl p-6 space-y-4">
+          <h3 class="font-bold text-rose-400 text-base">Remote Power & Hardware Maintenance</h3>
+          <p class="text-xs text-slate-400">Warning: Rebooting temporarily interrupts punch collection (~45 seconds). Shutting down powers off the terminal until physically restarted.</p>
+          <div class="flex gap-4 pt-2">
+            <button onclick="powerAction('reboot')" class="px-4 py-2.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-xs font-bold text-white">
+              Reboot Selected Device
+            </button>
+            <button onclick="powerAction('shutdown')" class="px-4 py-2.5 rounded-lg bg-rose-700 hover:bg-rose-600 text-xs font-bold text-white">
+              Shutdown Selected Device
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: MSSQL ATTENDANCE PUNCHES -->
+      <section id="tab-punches" class="tab-panel hidden space-y-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-wrap items-end gap-3">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Device</label>
+            <select id="filter-device" class="rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs min-w-[180px]">
+              <option value="">All Devices</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Card No</label>
+            <input id="filter-card" placeholder="e.g. 123456" class="rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">User / Emp ID</label>
+            <input id="filter-userid" placeholder="e.g. EMP001" class="rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Start Date</label>
+            <input id="filter-start" type="datetime-local" class="rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">End Date</label>
+            <input id="filter-end" type="datetime-local" class="rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs" />
+          </div>
+          <button onclick="loadPunches(1)" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold">Search MSSQL</button>
+          <button onclick="exportPunchesCsv()" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold">Export CSV</button>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-slate-950/70 text-xs uppercase text-slate-400 border-b border-slate-800">
+              <tr>
+                <th class="px-4 py-3">Punch Time</th>
+                <th class="px-4 py-3">Employee / User ID</th>
+                <th class="px-4 py-3">Card No</th>
+                <th class="px-4 py-3">State</th>
+                <th class="px-4 py-3">Verify Method</th>
+                <th class="px-4 py-3">Device & Branch</th>
+                <th class="px-4 py-3">Synced At (UTC)</th>
+              </tr>
+            </thead>
+            <tbody id="punches-tbody" class="divide-y divide-slate-800/80 text-xs"></tbody>
+          </table>
+        </div>
+        <div id="punches-pagination" class="flex items-center justify-between text-xs text-slate-400"></div>
+      </section>
+
+      <!-- TAB 4: MULTI-DEVICE ENROLLMENT -->
+      <section id="tab-employees" class="tab-panel hidden grid md:grid-cols-3 gap-6">
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+          <h3 class="font-bold text-white">Enroll Employee Across Multiple Devices</h3>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Employee / User ID</label>
+            <input id="enr-userid" placeholder="EMP1001" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Full Name</label>
+            <input id="enr-name" placeholder="Aarav Sharma" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Access Card Number</label>
+            <input id="enr-card" placeholder="99887766" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Terminal PIN / Password</label>
+            <input id="enr-pin" value="123456" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Select Target Terminals</label>
+            <div id="enr-device-checkboxes" class="max-h-44 overflow-y-auto space-y-1.5 bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs"></div>
+          </div>
+          <button onclick="enrollMultiDevice()" class="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-bold text-white">
+            Push Enrollment to Selected Devices
+          </button>
+        </div>
+
+        <div class="md:col-span-2 bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="font-bold text-white">Central MSSQL Enrolled Directory</h3>
+            <button onclick="loadEmployees()" class="px-3 py-1.5 rounded-lg bg-slate-800 text-xs">Refresh</button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="text-slate-400 border-b border-slate-800 uppercase">
+                <tr>
+                  <th class="py-2 px-3">User ID</th>
+                  <th class="py-2 px-3">Name</th>
+                  <th class="py-2 px-3">Card No</th>
+                  <th class="py-2 px-3">Synced Device IDs</th>
+                  <th class="py-2 px-3">Updated</th>
+                </tr>
+              </thead>
+              <tbody id="employees-tbody" class="divide-y divide-slate-800"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: AUDIT LOGS & ADMINS -->
+      <section id="tab-audit" class="tab-panel hidden grid md:grid-cols-3 gap-6">
+        <div class="md:col-span-2 bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="font-bold text-white">Fleet Operations & Sync Audit Trail</h3>
+            <button onclick="loadAuditLogs()" class="px-3 py-1.5 rounded-lg bg-slate-800 text-xs">Refresh</button>
+          </div>
+          <div class="overflow-x-auto max-h-[540px]">
+            <table class="w-full text-left text-xs">
+              <thead class="text-slate-400 border-b border-slate-800 uppercase sticky top-0 bg-slate-900">
+                <tr>
+                  <th class="py-2 px-3">Time (UTC)</th>
+                  <th class="py-2 px-3">Device</th>
+                  <th class="py-2 px-3">Operation</th>
+                  <th class="py-2 px-3">Status</th>
+                  <th class="py-2 px-3">Actor</th>
+                  <th class="py-2 px-3">Details</th>
+                </tr>
+              </thead>
+              <tbody id="audit-tbody" class="divide-y divide-slate-800"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-3">
+          <h3 class="font-bold text-white">Create Admin Panel User</h3>
+          <input id="adm-user" placeholder="Username" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs" />
+          <input id="adm-name" placeholder="Full Name" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs" />
+          <input id="adm-pass" type="password" placeholder="Password (min 6 chars)" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs" />
+          <select id="adm-role" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-xs">
+            <option value="operator">operator (Sync, Enroll, Config)</option>
+            <option value="viewer">viewer (Read-Only Dashboard/Logs)</option>
+            <option value="superadmin">superadmin (Full + Reboot/Delete)</option>
+          </select>
+          <button onclick="createAdminAccount()" class="w-full py-2 rounded-lg bg-indigo-600 text-xs font-semibold">Add Admin User</button>
+          <div id="admins-list" class="pt-4 border-t border-slate-800 space-y-2 text-xs"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ADD / EDIT DEVICE MODAL -->
+  <div id="device-modal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-40 hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 id="device-modal-title" class="text-lg font-bold text-white">Add Dahua Biometric Terminal</h3>
+        <button onclick="closeDeviceModal()" class="text-slate-400 hover:text-white text-sm">✕</button>
+      </div>
+      <input id="dev-id" type="hidden" />
+      <div class="grid grid-cols-2 gap-3 text-xs">
+        <div class="col-span-2 sm:col-span-1">
+          <label class="block text-slate-400 mb-1">Device Friendly Name *</label>
+          <input id="dev-name" placeholder="HQ Main Entrance" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2" />
+        </div>
+        <div class="col-span-2 sm:col-span-1">
+          <label class="block text-slate-400 mb-1">Branch / Location</label>
+          <input id="dev-branch" placeholder="Ahmedabad HQ" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2" />
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">Protocol</label>
+          <select id="dev-proto" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2">
+            <option value="http">http</option>
+            <option value="https">https</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">IP / VPN Host / DDNS *</label>
+          <input id="dev-ip" placeholder="10.8.0.21" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2" />
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">Port *</label>
+          <input id="dev-port" type="number" value="80" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2" />
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">Sync Interval (sec)</label>
+          <input id="dev-interval" type="number" value="120" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2" />
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">Digest Username *</label>
+          <input id="dev-user" value="admin" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2" />
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">Digest Password *</label>
+          <input id="dev-pass" type="password" placeholder="Device password" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2" />
+        </div>
+      </div>
+      <div class="flex items-center gap-2 text-xs">
+        <input id="dev-enabled" type="checkbox" checked class="accent-indigo-500" />
+        <label for="dev-enabled" class="text-slate-300">Enable background heartbeat & automatic punch sync</label>
+      </div>
+      <div id="dev-test-result" class="hidden text-xs rounded-lg p-3 border"></div>
+      <div class="flex justify-between items-center pt-2 border-t border-slate-800">
+        <button onclick="testDeviceModalConnection()" class="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold">
+          Test Connection
+        </button>
+        <div class="flex gap-2">
+          <button onclick="closeDeviceModal()" class="px-3.5 py-2 rounded-lg bg-slate-800 text-xs">Cancel</button>
+          <button onclick="saveDeviceModal()" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-bold text-white">Save Device</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
